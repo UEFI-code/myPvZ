@@ -3,6 +3,7 @@ import time
 
 zombie = None
 peashooter = None
+border_max = 200
 
 class Zombie:
     def __init__(self):
@@ -12,14 +13,17 @@ class Zombie:
     def run(self):
         print("🧟 僵尸线程启动！初始HP: 100")
         while self.hp > 0:
-            if self.position < peashooter.position:
+            if self.position < peashooter.position or peashooter.hp <= 0:
                 self.position += 20
-            if self.position >= peashooter.position and peashooter.hp > 0:
+            else:
                 print("🧟 僵尸接触到豌豆射手，开始攻击！")
                 peashooter.hp -= 20
                 print(f"🧟 豌豆射手受到20伤害！剩余HP: {peashooter.hp}")
                 if peashooter.hp <= 0:
                     print("💀 豌豆射手被吃掉了！")
+            if self.position >= border_max:
+                print("🧟 僵尸吃掉了你的脑子！")
+                break
             time.sleep(1)
         print("🧟 僵尸线程退出！")
 
