@@ -16,7 +16,7 @@ class Zombie:
         self.status = 0 # 0: moving, 1: attacking
     
     def run(self):
-        print("🧟 僵尸线程启动！初始HP: 100")
+        print("🧟 Zombie thread started! Initial HP: 100")
         while self.hp > 0:
             # scan for nearest peashooter
             peashooter = None; last_peashooter_pos = 200
@@ -28,15 +28,15 @@ class Zombie:
                 self.status = 0
                 self.position += 20
                 if self.position >= border_max:
-                    print("🧟 僵尸吃掉了你的脑子！")
+                    print("🧟 The zombie ate your brain!")
                     break
             else:
-                print(f"🧟 僵尸接触到豌豆射手{peashooter.position},{self.position}！")
+                print(f"🧟 Zombie contacted peashooter at {peashooter.position},{self.position}!")
                 self.status = 1
                 peashooter.hp -= 20
-                print(f"🧟 豌豆射手受到20伤害！剩余HP: {peashooter.hp}")
+                print(f"🧟 Peashooter took 20 damage! Remaining HP: {peashooter.hp}")
             time.sleep(1)
-        print("🧟 僵尸线程退出！")
+        print("🧟 Zombie thread exiting!")
         for i in range(len(zombies)):
             if zombies[i] == self:
                 del zombies[i]
@@ -49,7 +49,7 @@ class Peashooter:
         self.status = 0 # 0: idle, 1: shooting
     
     def run(self):
-        print("🌱 豌豆射手线程启动！初始HP: 100")
+        print("🌱 Peashooter thread started! Initial HP: 100")
         pea_counter = 0
         while self.hp > 0:
             # scan for nearest zombie
@@ -66,11 +66,11 @@ class Peashooter:
             pea_counter += 1
             pea = Pea(pea_counter, self.position)
             peas.append(pea)
-            print(f"🌱 发射豌豆{pea_counter}！")
+            print(f"🌱 Fired pea {pea_counter}!")
             threading.Thread(target=pea.run, name=f"Pea-{pea_counter}", daemon=True).start()
             time.sleep(2)
         
-        print("🌱 豌豆射手被吃掉！")
+        print("🌱 Peashooter was eaten!")
         for i in range(len(peashooters)):
             if peashooters[i] == self:
                 del peashooters[i]
@@ -91,23 +91,23 @@ class Pea:
         while zombie and self.position > 0:
             self.position -= 5
             if abs(self.position - zombie.position) <= 5:
-                print(f"🟢 豌豆{self.pea_id} 击中僵尸！位置: {self.position}")
+                print(f"🟢 Pea {self.pea_id} hit the zombie! Position: {self.position}")
                 zombie.hp -= 20
-                print(f"💥 僵尸受到20伤害！剩余HP: {zombie.hp}")
+                print(f"💥 Zombie took 20 damage! Remaining HP: {zombie.hp}")
                 return
             time.sleep(0.1)
-        print(f"🟢 豌豆{self.pea_id} 线程退出")
+        print(f"🟢 Pea {self.pea_id} thread exiting")
         for i in range(len(peas)):
             if peas[i] == self:
                 del peas[i]
                 break
 
 def main():
-    print("🎮 植物大战僵尸 Demo 开始！")
-    print("游戏规则：")
-    print("- 僵尸初始HP: 100，豌豆射手初始HP: 100")
-    print("- 豌豆击中僵尸造成20伤害")
-    print("- 僵尸接触豌豆射手时每秒造成20伤害")
+    print("🎮 Plants vs. Zombies Demo started!")
+    print("Game rules:")
+    print("- Zombie initial HP: 100, Peashooter initial HP: 100")
+    print("- Peas deal 20 damage when they hit zombies")
+    print("- Zombies deal 20 damage per second when touching a Peashooter")
     print("-" * 50)
     
     zombies.append(Zombie())
@@ -121,7 +121,7 @@ def main():
         peashooter_thread = threading.Thread(target=peashooter.run, name="Peashooter")
         peashooter_thread.start()
     
-    print("🎮 主线程等待所有角色线程退出...")
+    print("🎮 Main thread waiting for all character threads to exit...")
 
     # in case that peashooter beat all zombies but peashooter is still alive
     while len(zombies) > 0 :
