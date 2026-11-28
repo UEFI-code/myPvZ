@@ -12,6 +12,7 @@ class Zombie:
     def __init__(self):
         self.hp = 100
         self.position = 0
+        self.status = 0 # 0: moving, 1: attacking
     
     def run(self):
         print("🧟 僵尸线程启动！初始HP: 100")
@@ -23,16 +24,16 @@ class Zombie:
                     peashooter = p
                     last_peashooter_pos = p.position
             if peashooter is None or self.position < peashooter.position:
+                self.status = 0
                 self.position += 20
+                if self.position >= border_max:
+                    print("🧟 僵尸吃掉了你的脑子！")
+                    break
             else:
                 print(f"🧟 僵尸接触到豌豆射手{peashooter.position},{self.position}！")
+                self.status = 1
                 peashooter.hp -= 20
                 print(f"🧟 豌豆射手受到20伤害！剩余HP: {peashooter.hp}")
-                if peashooter.hp <= 0:
-                    print("💀 豌豆射手被吃掉了！")
-            if self.position >= border_max:
-                print("🧟 僵尸吃掉了你的脑子！")
-                break
             time.sleep(1)
         print("🧟 僵尸线程退出！")
         for i in range(len(zombies)):
@@ -44,6 +45,7 @@ class Peashooter:
     def __init__(self):
         self.hp = 100
         self.position = 100
+        self.status = 0 # 0: idle, 1: shooting
     
     def run(self):
         print("🌱 豌豆射手线程启动！初始HP: 100")
@@ -56,8 +58,10 @@ class Peashooter:
                     zombie = z
                     last_zombie_pos = z.position
             if zombie is None:
+                self.status = 0
                 time.sleep(1)
                 continue
+            self.status = 1
             pea_counter += 1
             pea = Pea(pea_counter, self.position)
             print(f"🌱 发射豌豆{pea_counter}！")
@@ -76,21 +80,23 @@ class Pea:
         self.pea_id = pea_id
     
     def run(self):
-        while self.position > 0:
+        # scan for nearest zombie
+        zombie = None; last_zombie_pos = 0
+        for z in zombies:
+            if z.hp > 0 and z.position <= self.position and z.position > last_zombie_pos:
+                zombie = z
+                last_zombie_pos = z.position
+        while zombie and self.position > 0:
             self.position -= 5
             if abs(self.position - zombie.position) <= 5:
                 print(f"🟢 豌豆{self.pea_id} 击中僵尸！位置: {self.position}")
                 zombie.hp -= 20
                 print(f"💥 僵尸受到20伤害！剩余HP: {zombie.hp}")
-                if zombie.hp <= 0:
-                    print("僵尸被击败了！")
                 return
             time.sleep(0.1)
         print(f"🟢 豌豆{self.pea_id} 线程退出")
 
 def main():
-    global zombie, peashooter
-    
     print("🎮 植物大战僵尸 Demo 开始！")
     print("游戏规则：")
     print("- 僵尸初始HP: 100，豌豆射手初始HP: 100")
@@ -110,6 +116,15 @@ def main():
         peashooter_thread.start()
     
     print("🎮 主线程等待所有角色线程退出...")
+
+    # in case that peashooter beat all zombies but peashooter is still alive
+    while len(zombies) > 0 :
+        time.sleep(1)
+
+    if len(peashooters) > 0:
+        print("Force exit: Peashooter is still alive but all zombies are dead")
+        for peashooter in peashooters:
+            peashooter.hp = 0
 
 if __name__ == "__main__":
     main()
