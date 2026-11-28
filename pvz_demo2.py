@@ -3,6 +3,7 @@ import time
 
 zombies = []
 peashooters = []
+peas = []
 border_max = 200
 
 # screen left = 200, screen right = 0
@@ -64,6 +65,7 @@ class Peashooter:
             self.status = 1
             pea_counter += 1
             pea = Pea(pea_counter, self.position)
+            peas.append(pea)
             print(f"🌱 发射豌豆{pea_counter}！")
             threading.Thread(target=pea.run, name=f"Pea-{pea_counter}", daemon=True).start()
             time.sleep(2)
@@ -95,6 +97,10 @@ class Pea:
                 return
             time.sleep(0.1)
         print(f"🟢 豌豆{self.pea_id} 线程退出")
+        for i in range(len(peas)):
+            if peas[i] == self:
+                del peas[i]
+                break
 
 def main():
     print("🎮 植物大战僵尸 Demo 开始！")
