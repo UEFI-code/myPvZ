@@ -19,7 +19,7 @@ class Zombie:
         print("🧟 Zombie thread started! Initial HP: 100")
         while self.hp > 0:
             # scan for nearest peashooter
-            peashooter = None; last_peashooter_pos = 200
+            peashooter = None; last_peashooter_pos = 201
             for p in peashooters:
                 if p.hp > 0 and p.position >= self.position and p.position < last_peashooter_pos:
                     peashooter = p
@@ -53,7 +53,7 @@ class Peashooter:
         pea_counter = 0
         while self.hp > 0:
             # scan for nearest zombie
-            zombie = None; last_zombie_pos = 0
+            zombie = None; last_zombie_pos = -1
             for z in zombies:
                 if z.hp > 0 and z.position <= self.position and z.position > last_zombie_pos:
                     zombie = z
@@ -82,15 +82,15 @@ class Pea:
         self.pea_id = pea_id
     
     def run(self):
-        # scan for nearest zombie
-        zombie = None; last_zombie_pos = 0
-        for z in zombies:
-            if z.hp > 0 and z.position <= self.position and z.position > last_zombie_pos:
-                zombie = z
-                last_zombie_pos = z.position
-        while zombie and self.position > 0:
+        while self.position > 0:
+            # scan for nearest zombie
+            zombie = None; last_zombie_pos = -1
+            for z in zombies:
+                if z.hp > 0 and z.position <= self.position and z.position > last_zombie_pos:
+                    zombie = z
+                    last_zombie_pos = z.position
             self.position -= 5
-            if abs(self.position - zombie.position) <= 5:
+            if zombie and abs(self.position - zombie.position) <= 5:
                 print(f"🟢 Pea {self.pea_id} hit the zombie! Position: {self.position}")
                 zombie.hp -= 20
                 print(f"💥 Zombie took 20 damage! Remaining HP: {zombie.hp}")
