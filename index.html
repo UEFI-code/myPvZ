@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenPvZ - Backend Viewer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #080b0a;
+      color: #e6eee8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+    }
+
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 20px;
+      font-size: 1.5rem;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: grid;
+      gap: 5px;
+      color: #aab9ae;
+      font-size: 0.85rem;
+    }
+
+    input, button {
+      min-height: 38px;
+      border: 1px solid #34463a;
+      border-radius: 6px;
+      padding: 7px 10px;
+      background: #121a15;
+      color: #e6eee8;
+      font: inherit;
+    }
+
+    input[type="url"] { width: min(320px, 75vw); }
+    button {
+      cursor: pointer;
+      background: #193322;
+    }
+
+    button:hover { background: #23472f; }
+
+    .mode-button[aria-pressed="true"] {
+      border-color: #71ec80;
+      background: #285037;
+      box-shadow: 0 0 0 1px #71ec80;
+    }
+
+    #message, #interaction-hint {
+      min-height: 1.5em;
+      margin: 0;
+      color: #aab9ae;
+      font-size: 0.9rem;
+    }
+
+    #message.error { color: #ff7777; }
+
+    #interaction-hint { margin-bottom: 10px; }
+    #interaction-hint.error { color: #ff7777; }
+
+    .field {
+      overflow: hidden;
+      border: 1px solid #28372d;
+      border-radius: 8px;
+      background: #000;
+    }
+
+    #battlefield { cursor: crosshair; }
+    #entities { pointer-events: none; }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-height: 240px;
+    }
+
+    .grid-line {
+      stroke: #18221b;
+      stroke-width: 1;
+    }
+
+    .axis-label {
+      fill: #839287;
+      font-size: 13px;
+    }
+
+    .entity-label {
+      fill: #f0f5f1;
+      font-size: 13px;
+      paint-order: stroke;
+      stroke: #000;
+      stroke-width: 3px;
+      stroke-linejoin: round;
+      text-anchor: middle;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin-top: 12px;
+      color: #aab9ae;
+      font-size: 0.9rem;
+    }
+
+    .legend span { display: inline-flex; align-items: center; gap: 7px; }
+    .dot { width: 13px; height: 13px; border-radius: 50%; display: inline-block; }
+    .zombie-key { background: #f04444; }
+    .pea-key { width: 8px; height: 8px; background: #71ec80; }
+    .plant-key { background: #36c95a; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>OpenPvZ · Backend Viewer</h1>
+    <section class="controls" aria-label="Game controls">
+      <label>
+        Backend URL
+        <input id="api-base" type="url" value="http://localhost:8080" spellcheck="false">
+      </label>
+      <button class="mode-button" id="plant-mode" type="button" aria-pressed="false">Plant Mode</button>
+      <button class="mode-button" id="zombie-mode" type="button" aria-pressed="false">Zombie Mode</button>
+    </section>
+
+    <p id="message" role="status" aria-live="polite">Connecting to backend…</p>
+    <p id="interaction-hint" role="status" aria-live="polite">Select a mode, then click the battlefield.</p>
+
+    <div class="field">
+      <svg id="battlefield" viewBox="0 0 1000 260" role="img" aria-label="Battlefield showing zombies, plants, and peas">
+        <g aria-hidden="true">
+          <line class="grid-line" x1="40" y1="32" x2="40" y2="224"></line>
+          <line class="grid-line" x1="270" y1="32" x2="270" y2="224"></line>
+          <line class="grid-line" x1="500" y1="32" x2="500" y2="224"></line>
+          <line class="grid-line" x1="730" y1="32" x2="730" y2="224"></line>
+          <line class="grid-line" x1="960" y1="32" x2="960" y2="224"></line>
+          <text class="axis-label" x="40" y="24" text-anchor="middle">200 · LEFT</text>
+          <text class="axis-label" x="270" y="24" text-anchor="middle">150</text>
+          <text class="axis-label" x="500" y="24" text-anchor="middle">100</text>
+          <text class="axis-label" x="730" y="24" text-anchor="middle">50</text>
+          <text class="axis-label" x="960" y="24" text-anchor="middle">0 · RIGHT</text>
+        </g>
+        <rect x="40" y="32" width="920" height="192" fill="transparent" pointer-events="all" aria-hidden="true"></rect>
+        <g id="entities"></g>
+      </svg>
+    </div>
+
+    <div class="legend" aria-label="Legend">
+      <span><i class="dot zombie-key"></i>Zombie</span>
+      <span><i class="dot plant-key"></i>Plant</span>
+      <span><i class="dot pea-key"></i>Pea</span>
+      <span>Refreshes every 0.5 seconds</span>
+    </div>
+  </main>
+
+  <script>
+    const svgNS = "http://www.w3.org/2000/svg";
+    const battlefield = document.getElementById("battlefield");
+    const entities = document.getElementById("entities");
+    const message = document.getElementById("message");
+    const interactionHint = document.getElementById("interaction-hint");
+    const apiBase = document.getElementById("api-base");
+    const plantModeButton = document.getElementById("plant-mode");
+    const zombieModeButton = document.getElementById("zombie-mode");
+    const POSITION_MAX = 200;
+    const FIELD_INSET = 40;
+    const PLANT_POSITION_STEP = 20;
+    const PLANT_MIN_SPACING = 5;
+    const ZOMBIE_MIN_SPACING = 7;
+    let activePoll = null;
+    let pollAgain = false;
+    let addingEntity = false;
+    let selectedMode = null;
+    let latestData = { zombies: [], peashooters: [], peas: [] };
+
+    function apiUrl(path) {
+      return `${apiBase.value.trim().replace(/\/+$/, "")}${path}`;
+    }
+
+    function positionToX(position) {
+      const boundedPosition = Math.max(0, Math.min(POSITION_MAX, Number(position) || 0));
+      const { x, width } = battlefield.viewBox.baseVal;
+      const range = width - FIELD_INSET * 2;
+      return x + width - FIELD_INSET - (boundedPosition / POSITION_MAX) * range;
+    }
+
+    function positionFromX(screenX) {
+      const { x, width } = battlefield.viewBox.baseVal;
+      const right = x + width - FIELD_INSET;
+      const range = width - FIELD_INSET * 2;
+      return Math.max(0, Math.min(POSITION_MAX, ((right - screenX) / range) * POSITION_MAX));
+    }
+
+    function makeSvgElement(name, attributes) {
+      const element = document.createElementNS(svgNS, name);
+      for (const [key, value] of Object.entries(attributes)) {
+        element.setAttribute(key, value);
+      }
+      return element;
+    }
+
+    function addLabel(group, x, y, text) {
+      const label = makeSvgElement("text", {
+        class: "entity-label",
+        x,
+        y,
+      });
+      label.textContent = text;
+      group.append(label);
+    }
+
+    function render(data) {
+      latestData = data;
+      entities.replaceChildren();
+
+      (data.zombies || []).forEach((zombie, index) => {
+        const x = positionToX(zombie.position);
+        const y = 82 + (index % 2) * 28;
+        const group = makeSvgElement("g", {});
+        group.append(makeSvgElement("circle", {
+          cx: x,
+          cy: y,
+          r: 15,
+          fill: "#f04444",
+        }));
+        addLabel(group, x, y - 22, `HP ${zombie.hp} · ${zombie.status}`);
+        entities.append(group);
+      });
+
+      (data.peashooters || []).forEach((plant, index) => {
+        const x = positionToX(plant.position);
+        const y = 178 + (index % 2) * 28;
+        const group = makeSvgElement("g", {});
+        group.append(makeSvgElement("rect", {
+          x: x - 10,
+          y: y - 10,
+          width: 20,
+          height: 20,
+          rx: 3,
+          fill: "#36c95a",
+        }));
+        addLabel(group, x, y - 16, `HP ${plant.hp} · ${plant.status}`);
+        entities.append(group);
+      });
+
+      (data.peas || []).forEach((pea) => {
+        entities.append(makeSvgElement("circle", {
+          cx: positionToX(pea.position),
+          cy: 132,
+          r: 5,
+          fill: "#71ec80",
+        }));
+      });
+    }
+
+    function pollStatus() {
+      if (activePoll) {
+        pollAgain = true;
+        return activePoll;
+      }
+
+      const request = (async () => {
+        do {
+          pollAgain = false;
+          try {
+            const response = await fetch(apiUrl("/status"));
+            if (!response.ok) throw new Error(`Server returned HTTP ${response.status}`);
+            render(await response.json());
+            message.textContent = `Connected · ${new Date().toLocaleTimeString("en-US")}`;
+            message.classList.remove("error");
+          } catch (error) {
+            message.textContent = `Connection failed: ${error.message}. Check that the backend is running and the URL is correct.`;
+            message.classList.add("error");
+          }
+        } while (pollAgain);
+      })();
+      activePoll = request;
+      return request.finally(() => {
+        if (activePoll === request) activePoll = null;
+      });
+    }
+
+    async function post(path, body) {
+      const response = await fetch(apiUrl(path), {
+        method: "POST",
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!response.ok) throw new Error(`Server returned HTTP ${response.status}`);
+      await pollStatus();
+    }
+
+    function showHint(text, isError = false) {
+      interactionHint.textContent = text;
+      interactionHint.classList.toggle("error", isError);
+    }
+
+    function selectMode(mode) {
+      selectedMode = mode;
+      plantModeButton.setAttribute("aria-pressed", String(mode === "plant"));
+      zombieModeButton.setAttribute("aria-pressed", String(mode === "zombie"));
+      showHint(mode === "plant"
+        ? `Plant Mode: click an open spot; plants snap to ${PLANT_POSITION_STEP}-unit positions.`
+        : "Zombie Mode: click near the right edge; zombies spawn at position 0.");
+    }
+
+    function hasNearbyEntity(items, position, minimumSpacing) {
+      return items.some((item) =>
+        Number(item.hp) > 0 &&
+        Math.abs(Number(item.position) - position) < minimumSpacing
+      );
+    }
+
+    async function addEntity(path, body, successMessage) {
+      if (addingEntity) return;
+      addingEntity = true;
+      showHint(path === "/add_peashooter" ? "Adding plant…" : "Adding zombie…");
+      try {
+        await post(path, body);
+        showHint(successMessage);
+      } catch (error) {
+        showHint(`Could not add entity: ${error.message}`, true);
+      } finally {
+        addingEntity = false;
+      }
+    }
+
+    plantModeButton.addEventListener("click", () => selectMode("plant"));
+    zombieModeButton.addEventListener("click", () => selectMode("zombie"));
+
+    battlefield.addEventListener("click", (event) => {
+      if (!selectedMode || addingEntity) return;
+
+      const point = battlefield.createSVGPoint();
+      point.x = event.clientX;
+      point.y = event.clientY;
+      const viewPoint = point.matrixTransform(battlefield.getScreenCTM().inverse());
+      const clickedPosition = positionFromX(viewPoint.x);
+
+      if (selectedMode === "plant") {
+        const position = Math.round(clickedPosition / PLANT_POSITION_STEP) * PLANT_POSITION_STEP;
+        if (hasNearbyEntity(latestData.peashooters, position, PLANT_MIN_SPACING)) {
+          showHint(`Too close to another plant. Choose a spot at least ${PLANT_MIN_SPACING} position units away.`, true);
+          return;
+        }
+        addEntity("/add_peashooter", { position }, `Plant added at position ${position}.`);
+        return;
+      }
+
+      if (clickedPosition > ZOMBIE_MIN_SPACING) {
+        showHint("Zombies spawn at position 0 (right edge). Click closer to the right edge.", true);
+        return;
+      }
+      if (hasNearbyEntity(latestData.zombies, 0, ZOMBIE_MIN_SPACING)) {
+        showHint("A zombie is already too close to the spawn point.", true);
+        return;
+      }
+      addEntity("/add_zombie", undefined, "Zombie added at the right edge.");
+    });
+
+    apiBase.addEventListener("change", pollStatus);
+    pollStatus();
+    window.setInterval(pollStatus, 500);
+  </script>
+</body>
+</html>
