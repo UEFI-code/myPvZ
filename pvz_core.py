@@ -94,7 +94,7 @@ class Pea:
                 print(f"🟢 Pea {self.pea_id} hit the zombie! Position: {self.position}")
                 zombie.hp -= 20
                 print(f"💥 Zombie took 20 damage! Remaining HP: {zombie.hp}")
-                return
+                break
             time.sleep(0.1)
         print(f"🟢 Pea {self.pea_id} thread exiting")
         for i in range(len(peas)):
