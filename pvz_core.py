@@ -27,7 +27,7 @@ class Zombie:
             if peashooter is None or self.position < peashooter.position:
                 self.status = 0
                 self.position += 20
-                if self.position >= border_max:
+                if self.position > border_max:
                     print("🧟 The zombie ate your brain!")
                     break
             else:
