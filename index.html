@@ -88,7 +88,7 @@
     }
 
     #battlefield { cursor: crosshair; }
-    #entities { pointer-events: none; }
+    #entities, #peas { pointer-events: none; }
 
     svg {
       display: block;
@@ -164,6 +164,7 @@
         </g>
         <rect x="40" y="32" width="920" height="192" fill="transparent" pointer-events="all" aria-hidden="true"></rect>
         <g id="entities"></g>
+        <g id="peas"></g>
       </svg>
     </div>
 
@@ -179,6 +180,7 @@
     const svgNS = "http://www.w3.org/2000/svg";
     const battlefield = document.getElementById("battlefield");
     const entities = document.getElementById("entities");
+    const peaLayer = document.getElementById("peas");
     const message = document.getElementById("message");
     const interactionHint = document.getElementById("interaction-hint");
     const apiBase = document.getElementById("api-base");
@@ -189,11 +191,13 @@
     const PLANT_POSITION_STEP = 20;
     const PLANT_MIN_SPACING = 5;
     const ZOMBIE_MIN_SPACING = 7;
+    const PEA_SPEED = 50;
     let activePoll = null;
     let pollAgain = false;
     let addingEntity = false;
     let selectedMode = null;
     let latestData = { zombies: [], peashooters: [], peas: [] };
+    let peaTracks = [];
 
     function apiUrl(path) {
       return `${apiBase.value.trim().replace(/\/+$/, "")}${path}`;
@@ -231,6 +235,59 @@
       group.append(label);
     }
 
+    function predictPeaPosition(track, now) {
+      if (!track.moving) return track.serverPosition;
+      return Math.max(0, track.serverPosition - PEA_SPEED * (now - track.updatedAt) / 1000);
+    }
+
+    function updatePeas(peas, now) {
+      const unmatchedTracks = [...peaTracks];
+      const nextTracks = peas.map((pea) => {
+        const position = Number(pea.position);
+        let closestIndex = -1;
+        let closestDistance = Infinity;
+
+        unmatchedTracks.forEach((track, index) => {
+          if (track.peaId !== pea.pea_id || position > track.serverPosition + 1) return;
+          const distance = Math.abs(predictPeaPosition(track, now) - position);
+          if (distance < closestDistance) {
+            closestIndex = index;
+            closestDistance = distance;
+          }
+        });
+
+        if (closestIndex < 0) {
+          return {
+            peaId: pea.pea_id,
+            serverPosition: position,
+            updatedAt: now,
+            moving: true,
+            element: makeSvgElement("circle", {
+              cy: 132,
+              r: 5,
+              fill: "#71ec80",
+            }),
+          };
+        }
+
+        const [track] = unmatchedTracks.splice(closestIndex, 1);
+        track.moving = track.serverPosition - position > 0.5;
+        track.serverPosition = position;
+        track.updatedAt = now;
+        return track;
+      });
+
+      peaTracks = nextTracks;
+      peaLayer.replaceChildren(...peaTracks.map((track) => track.element));
+    }
+
+    function animatePeas(now) {
+      for (const track of peaTracks) {
+        track.element.setAttribute("cx", positionToX(predictPeaPosition(track, now)));
+      }
+      requestAnimationFrame(animatePeas);
+    }
+
     function render(data) {
       latestData = data;
       entities.replaceChildren();
@@ -265,14 +322,7 @@
         entities.append(group);
       });
 
-      (data.peas || []).forEach((pea) => {
-        entities.append(makeSvgElement("circle", {
-          cx: positionToX(pea.position),
-          cy: 132,
-          r: 5,
-          fill: "#71ec80",
-        }));
-      });
+      updatePeas(data.peas || [], performance.now());
     }
 
     function pollStatus() {
@@ -382,6 +432,7 @@
 
     apiBase.addEventListener("change", pollStatus);
     pollStatus();
+    requestAnimationFrame(animatePeas);
     window.setInterval(pollStatus, 500);
   </script>
 </body>
